@@ -1,65 +1,87 @@
 # AI Business Contact Finder
 
-An n8n automation that helps build a business-contact prospect list by searching for businesses, visiting their public websites, extracting contact details, and saving the results to Google Sheets.
+An n8n workflow that researches businesses, finds likely official websites, extracts publicly listed contact details, and writes structured results back to Google Sheets.
 
-## Problem
+## What the workflow does
 
-Finding relevant businesses and collecting publicly available contact information manually can be repetitive and time-consuming. This workflow automates much of the research and data-entry process.
+1. **Schedule Trigger** starts the workflow daily at **13:25 (1:25 p.m.)**, using the timezone configured for the n8n workflow or instance.
+2. **Get row(s) in sheet** reads business records from Google Sheets.
+3. **Loop Over Items** processes the businesses one at a time.
+4. **HTTP Request** sends each business name and state to the Serper search API to find an official website.
+5. **Edit Fields** selects a likely official website and carries forward the business name and row number.
+6. **If** checks whether a website was found. If not, the workflow writes `No website found` to that spreadsheet row.
+7. **HTTP Request1** retrieves the website page as text.
+8. **Code in JavaScript** strips HTML markup, extracts candidate email addresses, and prepares a limited text sample.
+9. **Wait** pauses for 8 seconds before the AI extraction step.
+10. **Message a model** uses Google Gemini to extract an owner/founder name (only when explicitly stated), email, phone number, address, and confidence level.
+11. **Code in JavaScript1** parses the model response and applies basic checks to email format/domain and phone-number length. It labels incomplete or questionable records for review.
+12. **Update row in sheet** writes the collected fields and review status to the matching Google Sheets row, then the loop continues.
 
-## What it does
+## Input and output
 
-1. Starts when the workflow is run manually.
-2. Reads prospect/search records from Google Sheets.
-3. Iterates through the records.
-4. Uses the Serper API to search Google for relevant business websites.
-5. Prepares the search results and sends website requests to retrieve page content.
-6. Uses JavaScript to extract and validate email/contact information from the retrieved content.
-7. Uses Google Gemini to identify and structure useful business contact details.
-8. Updates the corresponding Google Sheets record with the collected information.
+The input Google Sheet is expected to contain at least:
+
+- `Business Name`
+- `State`
+- `row_number` (the row identifier used to update the matching record)
+
+The workflow writes or updates:
+
+- `Website`
+- `Owner Name`
+- `Email`
+- `Phone`
+- `Address`
+- `Confidence`
+- `Status`
+
+The workflow does not send emails or contact businesses. It prepares a prospect list for human review.
 
 ## Tools and services
 
-- **n8n** — workflow orchestration.
-- **Google Sheets** — input list and results storage.
-- **Serper API** — Google search results.
+- **n8n** — workflow automation and looping.
+- **Google Sheets** — business input list and results.
+- **Serper API** — search results for business websites.
 - **HTTP Request** — retrieves public website content.
-- **JavaScript (Code node)** — extracts and validates information.
-- **Google Gemini** — structures contact information from the collected content.
+- **JavaScript Code nodes** — cleans page text, extracts email candidates, parses AI output, and performs basic validation.
+- **Google Gemini** — structures contact details found in the supplied website content.
 
-## How to run
+## Setup
 
-1. Import the n8n workflow JSON into your n8n workspace.
-2. Create credentials for Google Sheets, Serper, and Google Gemini.
-3. Connect the Google Sheets credential and select the spreadsheet used by the workflow.
-4. Add the required input records to the sheet.
-5. Review the node configuration and test with a small number of records.
-6. Execute the workflow manually and review the results written back to the sheet.
+1. Import `workflow.json` into n8n.
+2. Create and assign credentials for Google Sheets, Serper (HTTP Header Auth), and Google Gemini.
+3. Open the Google Sheets nodes and select your own spreadsheet and worksheet. The public export uses a placeholder spreadsheet ID; replace it with your own.
+4. Confirm that the input sheet has the expected column names and a usable `row_number` value for each record.
+5. Check the workflow timezone and schedule before enabling it.
+6. Test with a small number of records and inspect the resulting rows before using a larger list.
+
+**Important:** The exported workflow is saved as inactive (`active: false`). It will not run on the schedule until you activate it in n8n.
 
 ## Credentials and privacy
 
-Credentials should be stored in n8n's credential manager, not hard-coded in exported workflow JSON or committed to GitHub.
+The public workflow export contains credential references by name only; it does not include API keys or OAuth tokens. Configure credentials inside n8n's credential manager. Never commit API keys, OAuth tokens, private webhook URLs, or other secrets to GitHub.
 
-Before publishing the workflow export:
-- Replace any exposed API key with a placeholder and rotate the key if it has already been exposed.
-- Remove private webhook URLs, tokens, and other secrets.
-- Check spreadsheet IDs and other account-specific identifiers before making the repository public.
-- Do not assume that a website email address is verified or that a contact is the business owner; validate important leads before outreach.
+The spreadsheet ID has been replaced with a placeholder in this public copy. Replace `REPLACE_WITH_YOUR_GOOGLE_SHEET_ID` in both Google Sheets nodes after importing.
 
-## Limitations
+Only use publicly available business contact information, follow applicable privacy and anti-spam requirements, and review records before outreach.
 
-- The workflow currently uses a **manual trigger**; it does not run on a recurring schedule.
-- Search results and website content can change, and some websites may block automated requests.
-- Extracted contact information may be incomplete or inaccurate and should be reviewed before use.
-- Only collect information that is publicly available and use it in accordance with applicable privacy, website, and anti-spam rules.
+## Limitations and review notes
+
+- Search results can select an incorrect website, especially for businesses with similar names. Confirm the website before relying on extracted details.
+- Some websites block automated requests, render content with JavaScript, or expose contact details in images or scripts that this simple extraction step may not read.
+- The email and phone checks are basic format checks, not proof that an address or number is active or belongs to the business.
+- Gemini can misread page content. Treat owner names and all extracted details as unverified until checked against the source website.
+- The workflow currently writes `No website found` when the search result does not produce a website. Other request or model errors may still require manual review.
+- The schedule time depends on the timezone configured in n8n.
 
 ## Project files
 
-- `workflow.json` — exported n8n workflow (add the sanitized export here).
+- `workflow.json` — sanitized n8n workflow export.
 
 ## Screenshots
 
-Add screenshots of the n8n workflow and a sample Google Sheets result here. Hide API keys, tokens, email addresses, and other private information before uploading.
+Add screenshots of the n8n workflow and a sample Google Sheets result. Hide personal information, API keys, tokens, and other private details before uploading.
 
 ## Project status
 
-Portfolio demonstration. The workflow is designed to assist with business research and lead-list preparation; it does not automatically send outreach messages.
+Portfolio project / workflow demonstration. The automation supports business research and lead-list preparation; it does not automatically send outreach messages.
